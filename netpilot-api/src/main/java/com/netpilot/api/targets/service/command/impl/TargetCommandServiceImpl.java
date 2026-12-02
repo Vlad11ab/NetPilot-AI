@@ -1,36 +1,52 @@
 package com.netpilot.api.targets.service.command.impl;
 
+import com.netpilot.api.common.error.BadRequestException;
+import com.netpilot.api.common.error.ConflictException;
 import com.netpilot.api.targets.dtos.TargetCreateRequest;
 import com.netpilot.api.targets.dtos.TargetResponse;
+import com.netpilot.api.targets.model.TargetType;
 import com.netpilot.api.targets.model.Targets;
 import com.netpilot.api.targets.repository.TargetRepository;
 import com.netpilot.api.targets.service.command.TargetCommandService;
-import org.springframework.stereotype.Component;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-@Component
+import java.time.Clock;
+import java.time.LocalDateTime;
+
+@Slf4j
+@Service
+@Transactional
 public class TargetCommandServiceImpl implements TargetCommandService {
 
-    private TargetRepository targetRepository;
+    private final TargetRepository targetRepository;
+    private final Clock clock;
 
-    public TargetCommandServiceImpl(TargetRepository targetRepository){
-        this.targetRepository=targetRepository;
+    public TargetCommandServiceImpl(TargetRepository targetRepository, Clock clock) {
+        this.targetRepository = targetRepository;
+        this.clock = clock;
     }
 
     @Override
     public TargetResponse createTarget(TargetCreateRequest request) {
+        if (request.type() == TargetType.DEVICE) {
+            throw new BadRequestException("Devices are created via POST /api/v1/devices");
+        }
+        if (targetRepository.existsBySlug(request.slug())) {
+            throw new ConflictException("Target slug already exists: " + request.slug());
+        }
+
         Targets target = Targets.builder()
                 .slug(request.slug())
                 .name(request.name())
                 .type(request.type())
+                .createdAt(LocalDateTime.now(clock))
                 .build();
 
-        Targets savedTarget = targetRepository.save(target);
+        Targets saved = targetRepository.save(target);
+        log.info("target created slug={} type={}", saved.getSlug(), saved.getType());
 
-        return new TargetResponse(
-                savedTarget.getId(),
-                savedTarget.getSlug(),
-                savedTarget.getName(),
-                savedTarget.getType()
-        );
+        return TargetResponse.from(saved);
     }
 }

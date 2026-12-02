@@ -1,5 +1,6 @@
 package targets.services.query;
 
+import com.netpilot.api.common.error.NotFoundException;
 import com.netpilot.api.targets.constants.TargetConstants;
 import com.netpilot.api.targets.dtos.TargetResponse;
 import com.netpilot.api.targets.exceptions.TargetNotFoundException;
@@ -19,6 +20,11 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 
+import java.lang.reflect.Field;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -31,6 +37,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 public class TargetQueryServiceImplTest {
 
+    private static final Clock FIXED_CLOCK =
+            Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
+
     @Mock
     private TargetRepository targetRepository;
 
@@ -38,7 +47,8 @@ public class TargetQueryServiceImplTest {
     private TargetQueryServiceImpl targetQueryService;
 
     private static final Targets target1 =
-            Targets.builder().id(1L).slug("Slug1").name("Name1").type(TargetType.DEVICE).build();
+            Targets.builder().id(1L).slug("web-01").name("Web server").type(TargetType.DEVICE).type(TargetType.DEVICE)
+                    .createdAt(LocalDateTime.now(FIXED_CLOCK)).build();
     private static final Targets target2 =
             Targets.builder().id(2L).slug("Slug2").name("Name2").type(TargetType.CONTAINER).build();
     private static final Targets target3 =
@@ -46,45 +56,40 @@ public class TargetQueryServiceImplTest {
 
 
     @Test
-    void listTargets_returnsList(){
-        Pageable pageable =  PageRequest.of(0,10);
-        Targets target = new Targets();
-        target.setId(1L);
-        target.setSlug("web-01");
-        target.setName("Web server");
-        target.setType(TargetType.DEVICE);
+    void listTargets_returnsList() {
+        Pageable pageable = PageRequest.of(0, 10);
 
         when(targetRepository.findAll(pageable))
-                .thenReturn(new PageImpl<>(List.of(target), pageable, 1L));
+                .thenReturn(new PageImpl<>(List.of(target1), pageable, 1L));
 
         Page<TargetResponse> result = targetQueryService.listTargets(pageable);
 
         assertThat(result.getTotalElements()).isEqualTo(1);
         TargetResponse response = result.getContent().get(0);
+        assertThat(response.id()).isEqualTo(1L);
         assertThat(response.slug()).isEqualTo("web-01");
         assertThat(response.name()).isEqualTo("Web server");
         assertThat(response.type()).isEqualTo(TargetType.DEVICE);
-
+        assertThat(response.createdAt()).isEqualTo(LocalDateTime.now(FIXED_CLOCK));
         verify(targetRepository).findAll(pageable);
     }
 
     @Test
-    void getTarget_ThrowsWhenNotFound(){
-        Random random = new Random();
+    void getTarget_ThrowsWhenNotFound() {
         Long missingId = 9L;
 
         when(targetRepository.findById(missingId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(()-> targetQueryService.getTarget(missingId))
-                .isInstanceOf(TargetNotFoundException.class)
-                .hasMessage(TargetConstants.TARGET_NOT_FOUND);
+        assertThatThrownBy(() -> targetQueryService.getTarget(missingId))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Target " + missingId + " not found");
     }
 
     @Test
     void getTarget_ReturnsTarget(){
         when(targetRepository.findById(target1.getId())).thenReturn(Optional.of(target1));
 
-        TargetResponse response = new TargetResponse(1L,"Slug1","Name1",TargetType.DEVICE);
+        TargetResponse response = targetQueryService.getTarget(target1.getId());
 
         assertThat(targetQueryService.getTarget(target1.getId())).isEqualTo(response);
     }

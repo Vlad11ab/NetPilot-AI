@@ -1,52 +1,93 @@
 package targets.services.command;
 
+import com.netpilot.api.common.error.BadRequestException;
+import com.netpilot.api.common.error.ConflictException;
 import com.netpilot.api.targets.dtos.TargetCreateRequest;
 import com.netpilot.api.targets.dtos.TargetResponse;
 import com.netpilot.api.targets.model.TargetType;
 import com.netpilot.api.targets.model.Targets;
 import com.netpilot.api.targets.repository.TargetRepository;
-import com.netpilot.api.targets.service.command.TargetCommandService;
 import com.netpilot.api.targets.service.command.impl.TargetCommandServiceImpl;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 public class TargetCommandServiceImplTest {
 
+    private static final Clock FIXED_CLOCK =
+            Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
+
     @Mock
     private TargetRepository targetRepository;
 
-    @InjectMocks
     private TargetCommandServiceImpl targetCommandService;
 
-    private static final Targets target1 =
-            Targets.builder().slug("Slug1").name("Name1").type(TargetType.DEVICE).build();
-    private static final Targets target2 =
-            Targets.builder().id(2L).slug("Slug2").name("Name2").type(TargetType.CONTAINER).build();
-    private static final Targets target3 =
-            Targets.builder().id(3L).slug("Slug3").name("Name3").type(TargetType.CONTAINER).build();
+    @BeforeEach
+    void setUp() {
+        targetCommandService = new TargetCommandServiceImpl(targetRepository, FIXED_CLOCK);
+    }
+
+    @Test
+    void create_validRequest_savesAndReturnsResponse() {
+        TargetCreateRequest request = new TargetCreateRequest("slug","name",TargetType.CONTAINER);
+        LocalDateTime expectedCreatedAt = LocalDateTime.now(FIXED_CLOCK);
+
+        Targets saved = Targets.builder()
+                .id(1L)
+                .slug("slug")
+                .name("name")
+                .type(TargetType.CONTAINER)
+                .createdAt(expectedCreatedAt)
+                .build();
+
+        when(targetRepository.existsBySlug("slug")).thenReturn(false);
+        when(targetRepository.save(any(Targets.class))).thenReturn(saved);
+
+        TargetResponse response = targetCommandService.createTarget(request);
+
+        assertThat(response.id()).isEqualTo(1L);
+        assertThat(response.slug()).isEqualTo("slug");
+        assertThat(response.name()).isEqualTo("name");
+        assertThat(response.type()).isEqualTo(TargetType.CONTAINER);
+        assertThat(response.createdAt()).isEqualTo(expectedCreatedAt);
+        verify(targetRepository).save(any(Targets.class));
+    }
 
 
     @Test
-    void createTargetCreates(){
-        TargetCreateRequest request = new TargetCreateRequest("Slug1","Name1",TargetType.DEVICE);
-        Targets saved = new Targets(1L,"Slug1","Name1",TargetType.DEVICE);
+    void create_deviceType_throwsBadRequest() {
+        TargetCreateRequest request = new TargetCreateRequest("slug", "device", TargetType.DEVICE);
 
-        when(targetRepository.save(target1)).thenReturn(saved);
-        TargetResponse response = targetCommandService.createTarget(request);
+        assertThatThrownBy(() -> targetCommandService.createTarget(request))
+                .isInstanceOf(BadRequestException.class);
 
-        assertThat(response.id()).isEqualTo(saved.getId());
-        assertThat(response.slug()).isEqualTo(saved.getSlug());
-        assertThat(response.name()).isEqualTo(saved.getName());
-        assertThat(response.type()).isEqualTo(saved.getType());
-
+        verifyNoInteractions(targetRepository);
     }
 
+    @Test
+    void create_existingSlug_throwsConflict() {
+        TargetCreateRequest request = new TargetCreateRequest("slug", "name", TargetType.CONTAINER);
+        when(targetRepository.existsBySlug("slug")).thenReturn(true);
+
+        assertThatThrownBy(() -> targetCommandService.createTarget(request))
+                .isInstanceOf(ConflictException.class);
+
+        verify(targetRepository, never()).save(any(Targets.class));
+    }
 }

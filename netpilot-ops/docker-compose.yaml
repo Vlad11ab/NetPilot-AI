@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     
   netpilot-api:
-    image: vlad11ab/net-pilot-ai-api:0.2
+    image: vlad11ab/net-pilot-ai-api:0.3
     environment:
       DB_URL: "jdbc:mysql://mysql-server:3306/net_pilot_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&createDatabaseIfNotExist=true"
       DB_USER: root

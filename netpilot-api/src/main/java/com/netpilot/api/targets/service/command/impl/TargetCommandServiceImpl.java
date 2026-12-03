@@ -31,7 +31,7 @@ public class TargetCommandServiceImpl implements TargetCommandService {
     @Override
     public TargetResponse createTarget(TargetCreateRequest request) {
         if (request.type() == TargetType.DEVICE) {
-            throw new BadRequestException("Devices are created via POST /api/v1/devices");
+            throw new BadRequestException("Devices are created using POST /api/v1/devices Method");
         }
         if (targetRepository.existsBySlug(request.slug())) {
             throw new ConflictException("Target slug already exists: " + request.slug());

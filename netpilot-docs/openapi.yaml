@@ -32,7 +32,7 @@ info:
       Din F16 îl emite Keycloak (realm `netpilot`, client `netpilot-tests` pentru teste, `netpilot-ui` pentru interfață);
       `/auth/login` și `/users` dispar, `/auth/me` rămâne, citit din token.
     - `deviceKey`: headerul `X-Device-Key`, doar pe `/api/v1/ingest/**`. Dispozitivul nu are cont; ținta se află din cheie, niciodată din corp.
-    - Din F17, tot traficul trece prin Kong: peste 120 de cereri pe minut per IP răspunsul e 429 (60 pe `/ingest`).
+    - Din F17, tot traficul intră prin nginx: peste 120 de cereri pe minut per IP răspunsul e 429 (60 pe `/ingest`).
 
     **Ce nu e în contract**
     - Serverul MCP (`/mcp`, F8–F9, protocol Streamable HTTP): are tool-uri, nu rute REST (`listOpenIncidents`, `getIncident`, `getTarget`,
@@ -41,7 +41,7 @@ info:
     - Notificările pe Slack (F13b): ieșire spre Incoming Webhook-ul din `SLACK_WEBHOOK_URL`, consumator Kafka, nu rută REST.
 servers:
   - url: https://{domain}
-    description: EC2, prin nginx cu TLS (și Kong din F17)
+    description: EC2, prin nginx cu TLS
     variables:
       domain:
         default: netpilot.domeniul-tau.ro
